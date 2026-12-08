@@ -87,6 +87,50 @@ class MedicalImageAnnotationBackendTests(unittest.TestCase):
         with (self.data_root / "results" / "assessments.csv").open(encoding="utf-8", newline="") as source:
             self.assertEqual(list(csv.DictReader(source)), [])
 
+    def _save(self, assessment, cells, **extra):
+        return self.client.post("/save_annotation", json={
+            "filename": "sample.png", "imageIndex": 0, "assessment": assessment,
+            "selectedCells": cells, "brushColour": "#3366cc", **extra})
+
+    def _write_config(self, **config):
+        (self.data_root / "study_config.json").write_text(json.dumps(config), encoding="utf-8")
+
+    def test_default_config_keeps_assessment_optional(self):
+        config = self.client.get("/study_config").get_json()
+        self.assertFalse(config["require_assessment"])
+        self.assertEqual(self._save(None, []).status_code, 200)
+        self.assertEqual(self._save("0", ["1:1"]).status_code, 200)
+
+    def test_study_config_requires_consistent_assessment(self):
+        self._write_config(require_assessment=True, enforce_mask_consistency=True,
+                           assessment_labels={"1": {"title": "Class 1 (positive)"}})
+        self.assertEqual(self.client.get("/study_config").get_json()["assessment_labels"]["1"]["title"], "Class 1 (positive)")
+        self.assertEqual(self._save(None, ["1:1"]).status_code, 422)
+        self.assertEqual(self._save("1", []).status_code, 422)
+        self.assertEqual(self._save("0", ["1:1"]).status_code, 422)
+        self.assertFalse((self.data_root / "results" / "annotation_state" / "sample_state.json").exists())
+        self.assertEqual(self._save("1", ["1:1"]).status_code, 200)
+        self.assertEqual(self._save("0", []).status_code, 200)
+
+    def test_revisit_keeps_history_and_logs(self):
+        self.assertEqual(self.client.post("/log_event", json={"event": "session_start", "screenWidth": 1920}).status_code, 200)
+        self.assertEqual(self.client.post("/log_event", json={"event": "not_allowed"}).status_code, 400)
+        self._save("1", ["1:1", "2:2"], interaction={"activeSeconds": 12, "brushActions": 2, "nested": {"x": 1}})
+        self._save("0", [])
+        history = list((self.data_root / "results" / "annotation_state" / "history").glob("sample_state_*.json"))
+        self.assertEqual(len(history), 1)
+        self.assertEqual(json.loads(history[0].read_text(encoding="utf-8"))["assessment"], "1")
+        lines = [json.loads(line) for line in (self.data_root / "results" / "session_log.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([line["event"] for line in lines], ["session_start", "annotation_saved", "annotation_saved"])
+        self.assertIn("os", lines[0]["server"])
+        self.assertEqual(lines[1]["interaction"], {"activeSeconds": 12, "brushActions": 2})
+        self.assertFalse(lines[1]["revisit"])
+        self.assertTrue(lines[2]["revisit"])
+        self.assertEqual(lines[2]["previousAssessment"], "1")
+        self.assertEqual(lines[2]["previousMarkedCells"], 2)
+        checksums = (self.data_root / "results" / "input_checksums.csv").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(checksums[0], "image_filename,sha256")
+        self.assertTrue(checksums[1].startswith("sample.png,"))
 
 if __name__ == "__main__":
     unittest.main()

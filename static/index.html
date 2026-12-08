@@ -68,18 +68,18 @@
 
             <section class="assessment-panel sidebar-section" aria-labelledby="assessmentTitle">
                 <div class="assessment-copy">
-                    <p class="section-label">OPTIONAL STUDY ASSESSMENT</p>
+                    <p id="assessmentKicker" class="section-label">OPTIONAL STUDY ASSESSMENT</p>
                     <h2 id="assessmentTitle">Binary assessment</h2>
-                    <p>Use only when the study protocol requires an image-level label.</p>
+                    <p id="assessmentHint">Use only when the study protocol requires an image-level label.</p>
                 </div>
                 <div class="classification-cards" role="radiogroup" aria-label="Optional image-level assessment">
                     <button id="assessmentOneCard" class="classification-card assessment-one-card" data-assessment="1" role="radio" aria-checked="false" type="button">
-                        <span class="classification-title">Class 1</span>
-                        <span class="classification-description">Study-defined positive label.</span>
+                        <span id="assessmentOneTitle" class="classification-title">Class 1</span>
+                        <span id="assessmentOneDescription" class="classification-description">Study-defined positive label.</span>
                     </button>
                     <button id="assessmentZeroCard" class="classification-card assessment-zero-card" data-assessment="0" role="radio" aria-checked="false" type="button">
-                        <span class="classification-title">Class 0</span>
-                        <span class="classification-description">Study-defined negative label.</span>
+                        <span id="assessmentZeroTitle" class="classification-title">Class 0</span>
+                        <span id="assessmentZeroDescription" class="classification-description">Study-defined negative label.</span>
                     </button>
                 </div>
             </section>

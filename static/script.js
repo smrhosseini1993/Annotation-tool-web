@@ -42,6 +42,91 @@ document.addEventListener('DOMContentLoaded', () => {
     const previewModal = document.getElementById('previewModal');
     const closePreviewBtn = document.getElementById('closePreviewBtn');
     const returnToEditingBtn = document.getElementById('returnToEditingBtn');
+    const assessmentKicker = document.getElementById('assessmentKicker');
+    const assessmentHint = document.getElementById('assessmentHint');
+
+    // ── Study rules (from Study_Data/study_config.json, if present) ─────────
+    let studyConfig = {
+        require_assessment: false,
+        enforce_mask_consistency: false,
+        assessment_labels: {
+            '1': { title: 'Class 1', description: 'Study-defined positive label.' },
+            '0': { title: 'Class 0', description: 'Study-defined negative label.' }
+        }
+    };
+
+    // ── Per-image interaction record (one record per visit to an image) ─────
+    const IDLE_LIMIT_MS = 60000;
+    let lastInputAt = Date.now();
+    let visit = null;
+
+    function startVisit(filename) {
+        visit = {
+            filename,
+            openedAt: Date.now(),
+            activeSeconds: 0,
+            brushActions: 0,
+            eraserActions: 0,
+            undoCount: 0,
+            redoCount: 0,
+            assessmentChanges: 0
+        };
+    }
+
+    function displayInfo() {
+        const rect = backgroundCanvas.getBoundingClientRect();
+        return {
+            screenWidth: window.screen.width,
+            screenHeight: window.screen.height,
+            devicePixelRatio: window.devicePixelRatio,
+            windowInnerWidth: window.innerWidth,
+            windowInnerHeight: window.innerHeight,
+            imageDisplayWidth: Math.round(rect.width),
+            imageDisplayHeight: Math.round(rect.height)
+        };
+    }
+
+    function logEvent(event, details = {}) {
+        return fetch('/log_event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ event, clientTime: new Date().toISOString(), ...details })
+        }).catch(() => {});
+    }
+
+    async function loadStudyConfig() {
+        try {
+            const response = await fetch('/study_config');
+            if (response.ok) studyConfig = await response.json();
+        } catch (error) {
+            console.error(error);
+        }
+        const labels = studyConfig.assessment_labels;
+        document.getElementById('assessmentOneTitle').textContent = labels['1'].title;
+        document.getElementById('assessmentOneDescription').textContent = labels['1'].description;
+        document.getElementById('assessmentZeroTitle').textContent = labels['0'].title;
+        document.getElementById('assessmentZeroDescription').textContent = labels['0'].description;
+        if (studyConfig.require_assessment) {
+            assessmentKicker.textContent = 'REQUIRED STUDY ASSESSMENT';
+            assessmentHint.textContent = 'Select one option for every image before saving.';
+        }
+    }
+
+    function ruleViolation() {
+        const labels = studyConfig.assessment_labels;
+        if (studyConfig.require_assessment && selectedAssessment === null) {
+            return `Please select ${labels['1'].title} or ${labels['0'].title} before saving.`;
+        }
+        if (studyConfig.enforce_mask_consistency) {
+            if (selectedAssessment === '1' && selectedCells.size === 0) {
+                return `${labels['1'].title} is selected but no region is marked. Mark the region, or change the selection.`;
+            }
+            if (selectedAssessment === '0' && selectedCells.size > 0) {
+                return `${labels['0'].title} is selected but a region is marked. Erase the marking, or change the selection.`;
+            }
+        }
+        return null;
+    }
 
     // ── Dataset/session state ───────────────────────────────────────────────
     let images = [];
@@ -106,6 +191,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function initialiseApp() {
+        await loadStudyConfig();
         try {
             const [imagesResponse, statusResponse] = await Promise.all([
                 fetch('/static/images'),
@@ -117,6 +203,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const status = await statusResponse.json();
             savedFilenames = new Set(status.savedFilenames || []);
             updateProgress();
+            await logEvent('session_start', {
+                userAgent: navigator.userAgent,
+                language: navigator.language,
+                imageOrder: images,
+                ...displayInfo()
+            });
 
             if (images.length === 0) {
                 showNoImagesState();
@@ -166,6 +258,13 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             redrawAll();
             updateProgress();
+            startVisit(filename);
+            logEvent('image_opened', {
+                filename,
+                displayedOrder: index + 1,
+                previouslySaved: savedFilenames.has(filename),
+                ...displayInfo()
+            });
         } catch (error) {
             console.error(error);
             alert(`Could not load ${filename}. ${error.message}`);
@@ -397,6 +496,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function endAction() {
         if (!currentAction) return;
         if (currentAction.changes.length > 0) {
+            if (visit) visit[activeMode === 'brush' ? 'brushActions' : 'eraserActions'] += 1;
             undoStack.push(currentAction);
             redoStack = [];
             redrawMask();
@@ -409,6 +509,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function undo() {
         const action = undoStack.pop();
         if (!action) return;
+        if (visit) visit.undoCount += 1;
         for (let i = action.changes.length - 1; i >= 0; i--) {
             const change = action.changes[i];
             selectedCells[change.before ? 'add' : 'delete'](change.key);
@@ -422,6 +523,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function redo() {
         const action = redoStack.pop();
         if (!action) return;
+        if (visit) visit.redoCount += 1;
         action.changes.forEach(change => selectedCells[change.after ? 'add' : 'delete'](change.key));
         undoStack.push(action);
         redrawMask();
@@ -436,6 +538,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Optional study assessment ───────────────────────────────────────────
     function chooseAssessment(assessment) {
+        if (visit && selectedAssessment !== assessment) visit.assessmentChanges += 1;
         selectedAssessment = assessment;
         updateAssessmentCards();
         cacheCurrentDraft();
@@ -506,6 +609,12 @@ document.addEventListener('DOMContentLoaded', () => {
     async function saveCurrentAnnotation() {
         if (!currentImage) return false;
 
+        const violation = ruleViolation();
+        if (violation) {
+            alert(violation);
+            return false;
+        }
+
         const filename = currentFilename();
         nextBtn.disabled = true;
         previousBtn.disabled = true;
@@ -520,7 +629,20 @@ document.addEventListener('DOMContentLoaded', () => {
                     imageIndex: currentImageIndex,
                     assessment: selectedAssessment,
                     selectedCells: [...selectedCells],
-                    brushColour: brushColorInput.value
+                    brushColour: brushColorInput.value,
+                    interaction: visit && visit.filename === filename ? {
+                        activeSeconds: visit.activeSeconds,
+                        elapsedSeconds: Math.round((Date.now() - visit.openedAt) / 1000),
+                        brushActions: visit.brushActions,
+                        eraserActions: visit.eraserActions,
+                        undoCount: visit.undoCount,
+                        redoCount: visit.redoCount,
+                        assessmentChanges: visit.assessmentChanges,
+                        brushSizeAtSave: brushSizeInCells,
+                        gridVisibleAtSave: cellGridToggle.checked,
+                        brushColourAtSave: brushColorInput.value,
+                        ...displayInfo()
+                    } : {}
                 })
             });
             if (!response.ok) {
@@ -619,6 +741,24 @@ document.addEventListener('DOMContentLoaded', () => {
         hoverCell = null;
         finishGridGesture();
         drawCellGrid();
+    });
+
+    // Active time counts only while the page is visible, focused and in use.
+    ['mousemove', 'mousedown', 'keydown', 'wheel'].forEach(type =>
+        document.addEventListener(type, () => { lastInputAt = Date.now(); }, { passive: true }));
+    setInterval(() => {
+        if (visit && document.visibilityState === 'visible' && document.hasFocus()
+            && Date.now() - lastInputAt < IDLE_LIMIT_MS) {
+            visit.activeSeconds += 1;
+        }
+    }, 1000);
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => logEvent('display_changed', { filename: currentFilename(), ...displayInfo() }), 800);
+    });
+    document.addEventListener('visibilitychange', () => {
+        logEvent(document.visibilityState === 'visible' ? 'page_visible' : 'page_hidden', { filename: currentFilename() });
     });
 
     setActiveMode('brush');

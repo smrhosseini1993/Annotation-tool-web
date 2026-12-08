@@ -30,8 +30,41 @@ Study_Data/
     ├── masked_images/         # Transparent annotation-colour overlays
     ├── final_preview_images/  # Original image plus clean white annotation overlay
     ├── annotation_state/      # Selected grid cells and optional study assessment
-    └── assessments.csv        # image_filename and optional assessment_code (0/1)
+    │   └── history/           # Earlier versions of a state, kept whenever an image is saved again
+    ├── assessments.csv        # image_filename and optional assessment_code (0/1)
+    ├── input_checksums.csv    # SHA-256 of every input image, written at session start
+    └── session_log.jsonl      # One JSON line per event (see Study mode and session log)
 ```
+
+## Study mode and session log
+
+A study can switch on stricter rules by placing `study_config.json` in the study-data folder (beside `input_images/`):
+
+```json
+{
+  "require_assessment": true,
+  "enforce_mask_consistency": true,
+  "assessment_labels": {
+    "1": {"title": "Class 1", "description": "Study-defined positive label."},
+    "0": {"title": "Class 0", "description": "Study-defined negative label."}
+  }
+}
+```
+
+- `require_assessment`: an image cannot be saved until Class 1 or Class 0 is selected.
+- `enforce_mask_consistency`: Class 1 needs at least one marked cell, and Class 0 needs none. Contradictory entries are refused with an explanation, and the refusal is logged.
+- `assessment_labels`: optional study wording shown on the two cards.
+
+Without the file the tool behaves as before: the assessment is optional and nothing is enforced.
+
+`session_log.jsonl` records reading conditions and per-image effort, so they can be reported:
+
+- **session start:** tool version, operating system, browser, screen size, device pixel ratio (Windows scaling × browser zoom), window size, the on-screen image size, the random image order and the active study rules;
+- **each image opened:** display order, whether it was saved before, and the current display size;
+- **each save:** class, number of marked cells, active time (counted only while the page is visible, focused and in use within the last 60 s), elapsed time, brush and eraser actions, undo and redo counts, class changes, brush size and grid setting, and for a revisit the earlier class and cell count;
+- **display changes, and the page being hidden or shown again.**
+
+No personal data is collected.
 
 The binary mask is the analysis-oriented output. The working overlay and final preview make the annotation visually reviewable, while the saved state and optional assessment file preserve the structured record required to revisit a case.
 

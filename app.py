@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
+import platform
 import random
 import socket
 import sys
 import threading
 import webbrowser
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -66,12 +69,92 @@ FINAL_PREVIEW_DIR = RESULTS_DIR / "final_preview_images"
 STATE_DIR = RESULTS_DIR / "annotation_state"
 ASSESSMENTS_FILE = RESULTS_DIR / "assessments.csv"
 SESSION_MANIFEST_FILE = STUDY_DATA_DIR / "session_manifest.json"
+STUDY_CONFIG_FILE = STUDY_DATA_DIR / "study_config.json"
+HISTORY_DIR = STATE_DIR / "history"
+SESSION_LOG_FILE = RESULTS_DIR / "session_log.jsonl"
+INPUT_CHECKSUM_FILE = RESULTS_DIR / "input_checksums.csv"
+MAX_LOG_EVENT_BYTES = 8192
+
+DEFAULT_STUDY_CONFIG = {
+    "require_assessment": False,
+    "enforce_mask_consistency": False,
+    "assessment_labels": {
+        "1": {"title": "Class 1", "description": "Study-defined positive label."},
+        "0": {"title": "Class 0", "description": "Study-defined negative label."},
+    },
+}
 
 for directory in [INPUT_DIR, BINARY_DIR, WORKING_OVERLAY_DIR, FINAL_PREVIEW_DIR, STATE_DIR]:
     directory.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
 CORS(app)
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def load_study_config() -> dict:
+    """Return the study configuration, falling back to the generic defaults.
+
+    A Study_Data/study_config.json file can require the binary assessment and
+    enforce that the mask agrees with it (1 needs at least one cell, 0 needs none).
+    """
+    config = json.loads(json.dumps(DEFAULT_STUDY_CONFIG))
+    if not STUDY_CONFIG_FILE.exists():
+        return config
+    try:
+        loaded = json.loads(STUDY_CONFIG_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return config
+    if not isinstance(loaded, dict):
+        return config
+    for key in ("require_assessment", "enforce_mask_consistency"):
+        if isinstance(loaded.get(key), bool):
+            config[key] = loaded[key]
+    labels = loaded.get("assessment_labels")
+    if isinstance(labels, dict):
+        for code in ("0", "1"):
+            entry = labels.get(code)
+            if isinstance(entry, dict):
+                for field in ("title", "description"):
+                    if isinstance(entry.get(field), str) and entry[field].strip():
+                        config["assessment_labels"][code][field] = entry[field].strip()[:120]
+    if isinstance(loaded.get("study_name"), str):
+        config["study_name"] = loaded["study_name"].strip()[:120]
+    return config
+
+
+def append_log(event: dict) -> None:
+    """Append one event to the session log (JSON Lines)."""
+    record = {"loggedAt": utc_now(), "toolVersion": APP_VERSION, **event}
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    with SESSION_LOG_FILE.open("a", encoding="utf-8") as output:
+        output.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def write_input_checksums() -> None:
+    """Record a SHA-256 checksum of every input image for this session."""
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    with INPUT_CHECKSUM_FILE.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.writer(output)
+        writer.writerow(["image_filename", "sha256"])
+        for name in input_images():
+            writer.writerow([name, hashlib.sha256((INPUT_DIR / name).read_bytes()).hexdigest()])
+
+
+def validate_assessment_against_config(assessment: str | None, cell_count: int, config: dict) -> str | None:
+    """Return an error message if the entry breaks the study rules, else None."""
+    labels = config["assessment_labels"]
+    if config["require_assessment"] and assessment is None:
+        return f"Please select {labels['1']['title']} or {labels['0']['title']} before saving."
+    if config["enforce_mask_consistency"]:
+        if assessment == "1" and cell_count == 0:
+            return f"{labels['1']['title']} is selected but no region is marked. Mark the region, or change the selection."
+        if assessment == "0" and cell_count > 0:
+            return f"{labels['0']['title']} is selected but a region is marked. Erase the marking, or change the selection."
+    return None
 
 
 def input_images() -> list[str]:
@@ -258,6 +341,37 @@ def serve_study_image(filename: str):
     return send_from_directory(INPUT_DIR, requested)
 
 
+@app.route("/study_config")
+def study_config():
+    """Return the active study rules and assessment labels."""
+    return jsonify(load_study_config())
+
+
+@app.route("/log_event", methods=["POST"])
+def log_event():
+    """Record a client event (session start, image opened, display change)."""
+    raw = request.get_data(cache=False, as_text=True) or ""
+    if len(raw.encode("utf-8")) > MAX_LOG_EVENT_BYTES:
+        return jsonify({"error": "Log event is too large."}), 413
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        return jsonify({"error": "Invalid log event."}), 400
+    if not isinstance(payload, dict) or payload.get("event") not in {"session_start", "image_opened", "display_changed", "page_hidden", "page_visible"}:
+        return jsonify({"error": "Unknown log event."}), 400
+    if payload["event"] == "session_start":
+        payload["server"] = {
+            "os": platform.platform(),
+            "python": platform.python_version(),
+            "studyDataDir": str(STUDY_DATA_DIR),
+            "imageCount": len(input_images()),
+            "studyConfig": load_study_config(),
+        }
+        write_input_checksums()
+    append_log(payload)
+    return jsonify({"logged": True})
+
+
 @app.route("/static/images")
 def list_images():
     return jsonify(session_images())
@@ -326,7 +440,33 @@ def save_annotation():
     if not isinstance(selected_cells, list) or not all(isinstance(cell, str) for cell in selected_cells):
         return jsonify({"error": "Selected cells must be a list of grid-cell keys."}), 400
 
+    config = load_study_config()
+    valid_cells = parse_selected_cells(selected_cells)
+    rule_error = validate_assessment_against_config(assessment, len(valid_cells), config)
+    if rule_error:
+        append_log({"event": "save_refused", "filename": filename, "assessment": assessment,
+                    "markedCells": len(valid_cells), "reason": rule_error})
+        return jsonify({"error": rule_error, "ruleViolation": True}), 422
+
+    interaction = metadata.get("interaction")
+    if not isinstance(interaction, dict):
+        interaction = {}
+    interaction = {key: value for key, value in interaction.items()
+                   if isinstance(key, str) and isinstance(value, (int, float, bool, str, type(None)))}
+
     stem = image_stem(filename)
+    state_path = STATE_DIR / f"{stem}_state.json"
+    previous = None
+    if state_path.exists():
+        try:
+            previous = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            previous = None
+        HISTORY_DIR.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        (HISTORY_DIR / f"{stem}_state_{stamp}.json").write_bytes(state_path.read_bytes())
+
+    saved_at = utc_now()
     # These destinations intentionally replace existing outputs when an expert
     # revisits and corrects a previous image.
     write_binary_mask_from_state(stem, filename, selected_cells)
@@ -339,10 +479,22 @@ def save_annotation():
         "selectedCells": selected_cells,
         "gridDimension": GRID_DIMENSION,
         "displayedOrder": image_index + 1,
+        "savedAt": saved_at,
     }
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    (STATE_DIR / f"{stem}_state.json").write_text(json.dumps(state), encoding="utf-8")
+    state_path.write_text(json.dumps(state), encoding="utf-8")
     write_assessment(filename, assessment)
+    append_log({
+        "event": "annotation_saved",
+        "filename": filename,
+        "displayedOrder": image_index + 1,
+        "assessment": assessment,
+        "markedCells": len(valid_cells),
+        "revisit": previous is not None,
+        "previousAssessment": previous.get("assessment") if isinstance(previous, dict) else None,
+        "previousMarkedCells": len(previous.get("selectedCells", [])) if isinstance(previous, dict) else None,
+        "interaction": interaction,
+    })
 
     return jsonify({"message": "Annotation saved.", "replacedExisting": True})
 

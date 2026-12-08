@@ -5,6 +5,9 @@ input_images\
   Supported file types: .png, .jpg, and .jpeg.
   Images retain their native dimensions in the annotation workspace.
 
+study_config.json (optional)
+  Study rules supplied by the study team. Do not edit.
+
 results\
   The tool creates and updates outputs here automatically.
   Keep this entire folder after the annotation session.
