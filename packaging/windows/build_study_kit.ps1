@@ -28,7 +28,6 @@ Write-Host 'Creating the Windows application bundle...'
     --add-data "$root\static;static" `
     --add-data "$root\VERSION;." `
     --collect-all flask `
-    --collect-all flask_cors `
     --collect-all PIL `
     (Join-Path $root 'app.py')
 
@@ -39,6 +38,9 @@ Copy-Item -Recurse -Force (Join-Path $distDir '*') $releaseDir
 $studyData = Join-Path $releaseDir 'Study_Data'
 New-Item -ItemType Directory -Force -Path (Join-Path $studyData 'input_images') | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $studyData 'results') | Out-Null
+# Placeholder notes keep both folders in the downloaded artifact (empty folders are dropped on upload).
+Set-Content -Encoding utf8 -Path (Join-Path $studyData 'input_images\PUT_IMAGES_HERE.txt') -Value 'Put the assigned .png, .jpg or .jpeg images in this folder.'
+Set-Content -Encoding utf8 -Path (Join-Path $studyData 'results\RESULTS_ARE_SAVED_HERE.txt') -Value 'The tool saves the results in this folder. Return the whole folder after the session.'
 
 $guideDir = Join-Path $releaseDir 'Study_Guide'
 New-Item -ItemType Directory -Force -Path $guideDir | Out-Null

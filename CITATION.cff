@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Medical Image Annotation Tool"
+abstract: "A local, browser-based tool for structured grid-based region annotation and binary classification of medical images in reader studies, with session logging."
+type: software
+authors:
+  - family-names: Hosseini
+    given-names: "Seyed M."
+version: 1.4.1
+date-released: 2026-12-09
+license: MIT
+repository-code: "https://github.com/smrhosseini1993/Annotation-tool-web"
+keywords:
+  - medical imaging
+  - image annotation
+  - reader study
+  - research software

@@ -1,25 +1,24 @@
 Medical Image Annotation Study Kit
-
 Version: see VERSION.txt in this folder.
 
-1. Place the assigned images in:
-   Study_Data\input_images\
-
-   Supported file types: .png, .jpg, and .jpeg.
-   Images keep their native dimensions in the annotation workspace.
+1. Check that the images for this session are in:
+      Study_Data\input_images\
+   (the study team has normally put them there already).
 
 2. Double-click:
-   Start Annotation Tool.bat
+      Start Annotation Tool.bat
+   If Windows shows "Windows protected your PC", click "More info" and then "Run anyway".
 
-3. Your web browser opens automatically. Use Chrome at 100% zoom.
+3. The tool opens in your web browser. Use Google Chrome at 100% zoom.
 
-4. Complete the annotation session. Results are saved automatically in:
-   Study_Data\results\
+4. Read and save each image. Your work is saved image by image in:
+      Study_Data\results\
+   You can close the tool and continue later.
 
-5. When finished, close the browser and double-click:
-   Close Annotation Tool.bat
+5. When you have finished, close the browser tab and double-click:
+      Close Annotation Tool.bat
 
-The study guide is available in:
-   Study_Guide\medical_image_annotation_quick_guide.pdf
+6. Return the whole Study_Data\results folder as agreed with the study team.
 
-Do not rename, move, or delete files inside the application folder.
+The quick guide is in Study_Guide\medical_image_annotation_quick_guide.pdf.
+Do not rename, move or delete files in this folder.

@@ -19,7 +19,6 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from flask import Flask, jsonify, request, send_from_directory
-from flask_cors import CORS
 from PIL import Image
 from werkzeug.utils import secure_filename
 
@@ -88,7 +87,23 @@ for directory in [INPUT_DIR, BINARY_DIR, WORKING_OVERLAY_DIR, FINAL_PREVIEW_DIR,
     directory.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
-CORS(app)
+
+
+@app.before_request
+def reject_cross_site_writes():
+    """Accept writes only from the tool's own page.
+
+    The tool listens on the local computer only. Requiring JSON and a same-origin
+    request stops other websites open in the same browser from posting to it.
+    """
+    if request.method != "POST":
+        return None
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"error": "Cross-site requests are not accepted."}), 403
+    if not request.is_json:
+        return jsonify({"error": "JSON body required."}), 415
+    return None
 
 
 def utc_now() -> str:
@@ -497,27 +512,6 @@ def save_annotation():
     })
 
     return jsonify({"message": "Annotation saved.", "replacedExisting": True})
-
-
-# Legacy endpoints are retained for compatibility with earlier frontends.
-@app.route("/save_binary", methods=["POST"])
-def save_binary():
-    file = request.files.get("file")
-    if not file:
-        return "No file part", 400
-    BINARY_DIR.mkdir(parents=True, exist_ok=True)
-    file.save(BINARY_DIR / secure_filename(file.filename))
-    return "File saved", 200
-
-
-@app.route("/save_masked_image", methods=["POST"])
-def save_masked_image():
-    file = request.files.get("file")
-    if not file:
-        return "No file part", 400
-    WORKING_OVERLAY_DIR.mkdir(parents=True, exist_ok=True)
-    file.save(WORKING_OVERLAY_DIR / secure_filename(file.filename))
-    return "File saved", 200
 
 
 def existing_local_study_url(start_port: int = 8765, attempts: int = 40) -> str | None:

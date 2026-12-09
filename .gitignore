@@ -14,3 +14,12 @@ Study_Data/input_images/*
 !Study_Data/input_images/.gitkeep
 Study_Data/results/*
 !Study_Data/results/.gitkeep
+
+# Session files written by a local run from source.
+static/session_manifest.json
+static/study_config.json
+
+# Editor and operating-system files.
+.DS_Store
+.vscode/
+.idea/

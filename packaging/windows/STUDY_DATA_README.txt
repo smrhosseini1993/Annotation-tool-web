@@ -1,14 +1,11 @@
 Study_Data folder
 
 input_images\
-  Put the assigned images here before starting the application.
-  Supported file types: .png, .jpg, and .jpeg.
-  Images retain their native dimensions in the annotation workspace.
+  The images for this session (.png, .jpg or .jpeg).
 
-study_config.json (optional)
+study_config.json (if present)
   Study rules supplied by the study team. Do not edit.
 
 results\
-  The tool creates and updates outputs here automatically.
-  Keep this entire folder after the annotation session.
-  Do not mix results from different participants or sessions in the same Study Kit.
+  The tool saves all results here. Return the whole folder after the session.
+  Do not mix results from different readers or sessions in one Study Kit.

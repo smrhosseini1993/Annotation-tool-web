@@ -132,5 +132,14 @@ class MedicalImageAnnotationBackendTests(unittest.TestCase):
         self.assertEqual(checksums[0], "image_filename,sha256")
         self.assertTrue(checksums[1].startswith("sample.png,"))
 
+    def test_rejects_cross_site_and_non_json_writes(self):
+        event = {"event": "page_hidden"}
+        self.assertEqual(self.client.post("/log_event", json=event, headers={"Origin": "https://example.com"}).status_code, 403)
+        self.assertEqual(self.client.post("/log_event", data=json.dumps(event), content_type="text/plain").status_code, 415)
+        self.assertEqual(self.client.post("/log_event", json=event, headers={"Origin": "http://localhost"}).status_code, 200)
+        self.assertEqual(self.client.post("/save_binary", data={}).status_code, 415)
+        self.assertEqual(self.client.post("/save_binary", json={}).status_code, 404)
+        self.assertNotIn("Access-Control-Allow-Origin", self.client.get("/app_info", headers={"Origin": "https://example.com"}).headers)
+
 if __name__ == "__main__":
     unittest.main()

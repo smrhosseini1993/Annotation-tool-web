@@ -1,68 +1,49 @@
-# Windows Study Kit: Build and Distribution
+# Windows Study Kit: build and distribution
 
-The Windows Study Kit is designed for study participants who should not need VS Code, Python, Conda, or package installation. It runs locally on the Windows computer and opens the annotation page automatically in the default browser.
+The Windows Study Kit lets readers use the tool without installing Python or anything else. It runs on the reader's computer only and opens the annotation page in the default browser.
 
-## Recommended build method: GitHub Actions
+## Build with GitHub Actions
 
-1. Open the repository’s **Actions** tab on GitHub.
-2. Select **Build Windows Study Kit**.
-3. Select **Run workflow** and run it from the required version of the `main` branch.
-4. Open the newest completed workflow run and download its **Medical-Image-Annotation-Study-Windows** artifact.
-5. Extract the downloaded archive. Inside it, the Study Kit folder includes the exact version, for example `Medical-Image-Annotation-Study-Windows-v1.3.0`.
-6. Confirm the version by opening the package's `VERSION.txt` file or checking the version badge in the app's upper-left corner.
+1. Open the repository's **Actions** tab and select **Build Windows Study Kit**.
+2. Select **Run workflow** and choose the branch to build (normally `main`).
+3. When the run has finished, download its artifact, named
+   `Medical-Image-Annotation-Study-Windows-v<version>-<commit>-run<number>`.
+4. Extract it. It contains `BUILD_INFO.txt` (version, commit and run number) and the kit folder `Medical-Image-Annotation-Study-Windows-v<version>/`.
+5. Check the version in the kit's `VERSION.txt` or in the badge at the top left of the running tool.
 
-The workflow uses a Windows runner because a Windows executable must be built on Windows.
+GitHub keeps artifacts for a limited time, so store a copy of each kit you distribute together with its `BUILD_INFO.txt`.
 
-## Preparing one participant/session package
+## Prepare one copy per reader and session
 
-Make a separate copy of the extracted Study Kit for every participant and annotation session. Name the parent folder clearly, for example:
+Make a separate copy of the kit folder for every reader and every session, and name the parent folder clearly, for example `Reader_01_Session_01/`. Then:
 
-```text
-Participant_01_Session_01/
-```
+1. Put only that session's `.png`, `.jpg` or `.jpeg` images in `Study_Data/input_images/`. The placeholder note in that folder can stay.
+2. If the study uses study mode, put the study's `study_config.json` in `Study_Data/` (see the [README](../README.md#study-mode)).
+3. Do not put images or results in the application's `_internal` folder.
+4. Zip the folder. Mail systems often block zips that contain programs, so share it through a file-sharing service.
 
-Place only that session’s assigned `.png`, `.jpg`, or `.jpeg` images in:
+## What the reader does
 
-```text
-Study_Data/input_images/
-```
+1. Extracts the zip into a folder of its own.
+2. Double-clicks `Start Annotation Tool.bat`. On the first start Windows may show *Windows protected your PC*: **More info → Run anyway**.
+3. Reads in the browser that opens (Chrome at 100 % zoom is recommended).
+4. Closes the browser tab and double-clicks `Close Annotation Tool.bat` at the end.
 
-The application keeps each image at its native dimensions. Do not place images or results inside the application’s `_internal` folder.
+Instructions for readers are in `START_HERE.txt` and in `Study_Guide/`.
 
-## What the participant does
+## Collect the results
 
-The participant only needs to:
+Collect the whole `Study_Data/results/` folder. It contains the masks, overlays, preview images, state files and their history, `assessments.csv`, `input_checksums.csv` and `session_log.jsonl` (see [Outputs](../README.md#outputs)).
 
-1. Read `Study_Guide/medical_image_annotation_quick_guide.pdf`.
-2. Double-click `Start Annotation Tool.bat`.
-3. Annotate in the browser that opens automatically.
-4. Double-click `Close Annotation Tool.bat` when the session is complete.
+> Keep one kit copy per reader and session. Never mix results from different readers or sessions in one folder.
 
-No Python, VS Code, Conda, or browser address needs to be entered.
+## Manual build on Windows
 
-## Collecting outputs
-
-At the end of the session, collect the complete folder:
-
-```text
-Study_Data/results/
-```
-
-It contains binary masks, working overlays, white final-preview images, saved annotation state, and `assessments.csv`. The CSV contains the filename-linked optional binary assessment for saved images.
-
-> Do not mix different participants or different sessions in one Study Kit folder. Each participant/session must retain its own independent `Study_Data/results` folder.
-
-## Manual Windows build option
-
-If needed, clone the repository on a Windows machine with Python 3.11 installed, then open PowerShell in the repository folder and run:
+On a Windows computer with Python 3.11, open PowerShell in the repository folder and run:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\packaging\windows\build_study_kit.ps1
 ```
 
-The finished package is created in:
-
-```text
-release/Medical-Image-Annotation-Study-Windows-v<version>/
-```
+The kit is created in `release/Medical-Image-Annotation-Study-Windows/Medical-Image-Annotation-Study-Windows-v<version>/`.
