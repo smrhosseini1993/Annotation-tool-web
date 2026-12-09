@@ -85,6 +85,10 @@ The application opens in the local browser. For development use, place supported
 static/input_images/
 ```
 
+### Example image
+
+[`examples/`](examples/) contains a published stress MBF polar map (Teuho et al., *Sci Rep* 2022;12:2839, Figure 1b; CC BY 4.0) that can be copied into the input folder to try the tool. See [examples/README.md](examples/README.md) for the source and the changes made.
+
 ## Windows Study Kit
 
 The repository includes a Windows packaging workflow for study participants who should not need VS Code, Python, Conda, or package installation. Build the Study Kit through GitHub Actions, then distribute **one separately extracted copy per participant/session**.
