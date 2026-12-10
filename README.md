@@ -1,7 +1,7 @@
 # Medical Image Annotation Tool
 
 [![Tests](https://github.com/smrhosseini1993/Annotation-tool-web/actions/workflows/tests.yml/badge.svg)](https://github.com/smrhosseini1993/Annotation-tool-web/actions/workflows/tests.yml)
-![Version](https://img.shields.io/badge/version-1.4.1-1f6feb)
+[![Download](https://img.shields.io/github/v/release/smrhosseini1993/Annotation-tool-web?label=download&color=1f6feb)](https://github.com/smrhosseini1993/Annotation-tool-web/releases/latest)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Platforms](https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux-555)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
