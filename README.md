@@ -36,7 +36,7 @@ python3 -m pip install -r requirements.txt
 python3 app.py
 ```
 
-The tool opens in the default browser. Put `.png`, `.jpg` or `.jpeg` images in `static/input_images/` before starting; the outputs are written to `static/results/`. To try it, copy the example map from [`examples/`](examples/) into `static/input_images/`.
+The tool opens in the default browser. Put `.png`, `.jpg` or `.jpeg` images in `static/input_images/` before starting; the outputs are written to `static/results/`. To try it, copy the images from [`examples/`](examples/) into `static/input_images/` (and `examples/study_config.json` into `static/` to switch on the practice rules).
 
 To keep a study's data outside the repository, point the tool at another folder:
 
@@ -48,7 +48,10 @@ That folder then holds `input_images/`, `results/`, the session manifest and an 
 
 ## Windows Study Kit
 
-Readers on Windows get a self-contained folder: no Python, no installation rights. The kit is built by GitHub Actions; one separately extracted copy is used per reader and per session.
+Readers on Windows get a self-contained folder: no Python, no installation rights. Download it from the [latest release](https://github.com/smrhosseini1993/Annotation-tool-web/releases/latest):
+
+- **Study kit:** the empty kit, filled with a study's images; one separately extracted copy per reader and session.
+- **Practice kit:** the same kit with the example images and practice rules, to check that the tool runs on a computer.
 
 ```text
 Medical-Image-Annotation-Study-Windows-v<version>/

@@ -50,9 +50,29 @@ jobs:
           )
           $identity | Set-Content -Encoding utf8 release\Medical-Image-Annotation-Study-Windows\BUILD_INFO.txt
 
+      - name: Assemble the practice kit (study kit plus the examples)
+        shell: pwsh
+        run: |
+          $v = '${{ steps.package.outputs.version }}'
+          $src = "release\Medical-Image-Annotation-Study-Windows\Medical-Image-Annotation-Study-Windows-v$v"
+          $root = 'release\Medical-Image-Annotation-Practice-Windows'
+          $dst = "$root\Medical-Image-Annotation-Practice-Windows-v$v"
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          Copy-Item -Recurse $src $dst
+          Copy-Item -Path 'examples\*.png', 'examples\*.jpg' -Destination "$dst\Study_Data\input_images\"
+          Copy-Item -Path 'examples\study_config.json' -Destination "$dst\Study_Data\"
+          Copy-Item -Path 'release\Medical-Image-Annotation-Study-Windows\BUILD_INFO.txt' -Destination $root
+
       - name: Upload versioned Windows Study Kit
         uses: actions/upload-artifact@v4
         with:
           name: Medical-Image-Annotation-Study-Windows-v${{ steps.package.outputs.version }}-${{ steps.package.outputs.short_sha }}-run${{ github.run_number }}
           path: release/Medical-Image-Annotation-Study-Windows
+          if-no-files-found: error
+
+      - name: Upload versioned practice kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: Medical-Image-Annotation-Practice-Windows-v${{ steps.package.outputs.version }}-${{ steps.package.outputs.short_sha }}-run${{ github.run_number }}
+          path: release/Medical-Image-Annotation-Practice-Windows
           if-no-files-found: error

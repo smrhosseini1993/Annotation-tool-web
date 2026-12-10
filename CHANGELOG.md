@@ -5,6 +5,7 @@
 - Writes are accepted only as JSON from the tool's own page; CORS and the Flask-Cors dependency are removed, so other websites open in the same browser cannot read from or write to the tool.
 - Removed the unused `/save_binary` and `/save_masked_image` endpoints, which bypassed the study rules and the log.
 - Windows Study Kit: `input_images` and `results` now contain a short note, so the folders survive the artifact download.
+- A practice kit (the study kit with the example images and practice rules from `examples/`) is built alongside the study kit and attached to releases.
 - Quick guide rewritten; its PDF is now built from the Markdown source with `tools/build_quick_guide.py`.
 - Tests run on every push; README, kit guide, citation file and example image added or updated.
 

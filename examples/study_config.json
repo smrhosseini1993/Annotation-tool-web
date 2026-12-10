@@ -1,0 +1,9 @@
+{
+  "study_name": "Practice session",
+  "require_assessment": true,
+  "enforce_mask_consistency": true,
+  "assessment_labels": {
+    "1": {"title": "Class 1", "description": "Positive: mark the relevant regions."},
+    "0": {"title": "Class 0", "description": "Negative: leave the image unmarked."}
+  }
+}
